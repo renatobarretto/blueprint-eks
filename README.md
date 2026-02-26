@@ -183,3 +183,4 @@ kubectl apply -f kubernetes/samples/test-deployment.yaml
 - [Karpenter](https://karpenter.sh/)
 - [ArgoCD](https://argo-cd.readthedocs.io/)
 - [Kubernetes Gateway API](https://gateway-api.sigs.k8s.io/)
+# blueprint-eks
