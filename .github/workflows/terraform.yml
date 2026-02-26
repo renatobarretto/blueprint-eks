@@ -1,0 +1,86 @@
+# Terraform plan/apply para o blueprint EKS.
+# Autenticação: configure credenciais AWS no workflow (OIDC ou segredos).
+# O Terraform usa essas credenciais; Kubernetes/Helm usam "aws eks get-token" no runner.
+
+name: Terraform
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+env:
+  TF_ROOT: terraform
+  TF_VAR_FILE: environments/dev/terraform.tfvars
+
+jobs:
+  terraform:
+    name: Terraform
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write   # para OIDC com a AWS
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install AWS CLI
+        run: |
+          curl -s "https://awscli.amazonaws.com/awscli-exe-linux-x86_64.zip" -o "awscliv2.zip"
+          unzip -q awscliv2.zip && sudo ./aws/install && rm -rf aws awscliv2.zip
+          aws --version
+
+      # kubectl e helm necessários no apply: local-exec (kubectl) e Helm provider (helm)
+      - name: Install kubectl and Helm
+        run: |
+          curl -sLO "https://dl.k8s.io/release/$(curl -L -s https://dl.k8s.io/release/stable.txt)/bin/linux/amd64/kubectl"
+          chmod +x kubectl && sudo mv kubectl /usr/local/bin/
+          curl -s https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 | bash
+          kubectl version --client
+          helm version
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          # Opção 1 (recomendado): OIDC – role ARN do IAM que o GitHub assume
+          # role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
+          # aws-region: us-east-1
+
+          # Opção 2: chaves em segredos do repositório
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: us-east-1
+
+      - name: Setup Terraform
+        uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_version: "1.5"
+          terraform_wrapper: false
+
+      - name: Terraform Init
+        working-directory: ${{ env.TF_ROOT }}
+        run: terraform init -input=false
+
+      - name: Terraform Format
+        working-directory: ${{ env.TF_ROOT }}
+        run: terraform fmt -check -recursive
+        continue-on-error: true
+
+      - name: Terraform Validate
+        working-directory: ${{ env.TF_ROOT }}
+        run: terraform validate -no-color
+
+      - name: Terraform Plan
+        working-directory: ${{ env.TF_ROOT }}
+        run: |
+          terraform plan -var-file=${{ env.TF_VAR_FILE }} -input=false -no-color -out=tfplan
+        env:
+          # Se usar variáveis sensíveis, defina em Secrets e use aqui
+          # TF_VAR_xxx: ${{ secrets.TF_VAR_xxx }}
+
+      - name: Terraform Apply
+        if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+        working-directory: ${{ env.TF_ROOT }}
+        run: terraform apply -input=false -no-color -auto-approve tfplan

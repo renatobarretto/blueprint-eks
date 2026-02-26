@@ -1,0 +1,6 @@
+# Karpenter - main config is set via Terraform (clusterName, clusterEndpoint, defaultInstanceProfile)
+# Override here if needed
+settings:
+  aws:
+    # interruptionQueueName and defaultInstanceProfile are set by Terraform
+    enablePodIdentity: false

@@ -1,0 +1,19 @@
+# ArgoCD Helm values - customize as needed
+server:
+  replicaCount: 1
+  service:
+    type: ClusterIP
+  extraArgs:
+    - --insecure
+  ingress:
+    enabled: false
+
+configs:
+  params:
+    server.insecure: true
+
+controller:
+  replicaCount: 1
+
+repoServer:
+  replicaCount: 1
